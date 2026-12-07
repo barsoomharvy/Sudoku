@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
+#include <stdbool.h>
 #include <pthread.h>
 #define threadCount 27 // number of threads
 #define length 9
@@ -27,14 +27,15 @@ int sudoku[9][9] = {
 
 void *checkBox(void* data)
 {
-    // casting data variable to type paramters
+    // casting data variable to type parameters
     // and setting its variables with row and column.
     parameters *dataptr = (parameters*) data; 
     int row = dataptr->row;
     int column = dataptr->column;
+    free(dataptr); // main() allocated this for us, so we release it here
 
     // Our error checks revolve around making sure that row and column
-    // are mulitple of 3s meaning mod 3 must be 0. 
+    // are multiples of 3s meaning mod 3 must be 0. 
     // Also if they are greater than 6 since we will need to access the 
     // next 3 values. 
 
@@ -55,7 +56,7 @@ void *checkBox(void* data)
         for (int j = column; j < column + 3; j++)
         {
             int val = sudoku[i][j];
-            if ((val >= 1 || val <= 9) && seen[val-1] == false)
+            if ((val >= 1 && val <= 9) && seen[val-1] == false)
             {
                 seen[val-1] = true;
             }
@@ -74,11 +75,12 @@ void *checkBox(void* data)
 
 void *checkRow(void* data) 
 {
-    // casting data variable to type paramters
+    // casting data variable to type parameters
     // and setting its variables with row and column.
     parameters *dataptr = (parameters*) data; 
     int row = dataptr->row;
     int column = dataptr->column;
+    free(dataptr); // main() allocated this for us, so we release it here
 
     // When col isn't 0 & row is greater than 8, we print error message
     if (column != 0 || row > 8)
@@ -96,7 +98,7 @@ void *checkRow(void* data)
     {
         int val = sudoku[row][i]; // value that will be added if not seen
 
-        if ((val >= 1 || val <= 9) && seen[val - 1] == false)
+        if ((val >= 1 && val <= 9) && seen[val - 1] == false)
         {
             seen[val - 1] = true;
         }
@@ -119,11 +121,12 @@ void *checkRow(void* data)
 
 void *checkColumn(void* data) 
 {
-    // casting data variable to type paramters
+    // casting data variable to type parameters
     // and setting its variables with row and column.
     parameters *dataptr = (parameters*) data; 
     int row = dataptr->row;
     int column = dataptr->column;
+    free(dataptr); // main() allocated this for us, so we release it here
 
     // When row isn't 0 & col is greater than 8, we print error message
     if (row != 0 || column > 8)
@@ -141,7 +144,7 @@ void *checkColumn(void* data)
     {
         int val = sudoku[i][column]; // value that will be added if not seen
 
-        if ((val >= 1 || val <= 9) && seen[val - 1] == false)
+        if ((val >= 1 && val <= 9) && seen[val - 1] == false)
         {
             seen[val - 1] = true;
         }
@@ -161,8 +164,49 @@ void *checkColumn(void* data)
 
 }
 
-int main()
+// Reads 81 numbers (1-9) from a file into the sudoku grid.
+// Any whitespace layout works, e.g. 9 lines of 9 numbers.
+// Returns false if the file can't be opened or doesn't hold 81 numbers.
+bool loadPuzzle(const char *path)
 {
+    FILE *file = fopen(path, "r");
+    if (file == NULL)
+    {
+        perror(path);
+        return false;
+    }
+
+    for (int i = 0; i < length; i++)
+    {
+        for (int j = 0; j < length; j++)
+        {
+            if (fscanf(file, "%d", &sudoku[i][j]) != 1)
+            {
+                fprintf(stderr, "%s: expected 81 numbers\n", path);
+                fclose(file);
+                return false;
+            }
+        }
+    }
+
+    fclose(file);
+    return true;
+}
+
+int main(int argc, char *argv[])
+{
+    // With no arguments we check the built-in grid above,
+    // otherwise we load the grid from the file given.
+    if (argc > 2)
+    {
+        fprintf(stderr, "usage: %s [puzzle-file]\n", argv[0]);
+        return 2;
+    }
+    if (argc == 2 && !loadPuzzle(argv[1]))
+    {
+        return 2;
+    }
+
     // Create the threads to open them
     pthread_t threads[threadCount];
 
@@ -190,26 +234,26 @@ int main()
             if (i == 0)
             {
                 // Set the parameter values using malloc with size of parameter
-                parameters *rowData = (parameters*) malloc(sizeof(parameters));
-                rowData->row = i;
-                rowData->column = j;
+                parameters *columnData = (parameters*) malloc(sizeof(parameters));
+                columnData->row = i;
+                columnData->column = j;
 
-                // Now we create the thread that calls the checkBox method for
+                // Now we create the thread that calls the checkColumn method for
                 // sudoku validity 
-                pthread_create(&threads[thread++], NULL, checkColumn, rowData);
+                pthread_create(&threads[thread++], NULL, checkColumn, columnData);
             }
 
             // When j is 0, we check row's sudoku validity.
             if (j == 0)
             {
                 // Set the parameter values using malloc with size of parameter
-                parameters *columnData = (parameters*) malloc(sizeof(parameters));
-                columnData->row = i;
-                columnData->column = j;
+                parameters *rowData = (parameters*) malloc(sizeof(parameters));
+                rowData->row = i;
+                rowData->column = j;
 
-                // Now we create the thread that calls the checkBox method for
+                // Now we create the thread that calls the checkRow method for
                 // sudoku validity 
-                pthread_create(&threads[thread++], NULL, checkRow, columnData);
+                pthread_create(&threads[thread++], NULL, checkRow, rowData);
             }
         }
     }
@@ -229,10 +273,10 @@ int main()
         if (!validThread[i])
         {
             printf("Sudoku is invalid\n");
-            return 0;
+            return 1;
         }
     }
 
-    printf("SUDOKU IS VALID!!!!!!\n");
+    printf("Sudoku is valid\n");
     return 0;
 }
